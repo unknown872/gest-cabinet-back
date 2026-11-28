@@ -12,6 +12,8 @@ public interface DemandeExamenRepository extends JpaRepository<DemandeExamen, Lo
 
     List<DemandeExamen> findByConsultationIdOrderByDateDemandeDesc(Long consultationId);
 
+    List<DemandeExamen> findByConsultationIdAndStatutOrderByDateDemandeDesc(Long consultationId, StatutExamen statut);
+
     @Query("SELECT d FROM DemandeExamen d WHERE d.consultation.dossierMedical.patient.id = :patientId ORDER BY d.dateDemande DESC")
     List<DemandeExamen> findByPatientId(@Param("patientId") Long patientId);
 

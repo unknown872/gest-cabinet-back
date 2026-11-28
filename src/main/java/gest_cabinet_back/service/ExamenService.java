@@ -31,6 +31,8 @@ public interface ExamenService {
 
     List<DemandeExamenResponseDTO> listerDemandesDuMedecin(Long medecinId, StatutExamen statut);
 
+    byte[] telechargerBonExamensPdf(Long consultationId, Long medecinId);
+
     // --- Actions PATIENT ---
 
     List<DemandeExamenResponseDTO> listerMesExamens(Long patientId);

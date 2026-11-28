@@ -10,7 +10,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -133,6 +135,23 @@ public class ExamenController {
             Authentication authentication) {
         Long medecinId = getId(authentication);
         return ResponseEntity.ok(examenService.listerDemandesDuMedecin(medecinId, statut));
+    }
+
+    @Operation(summary = "Télécharger le bon de demande d'examens (statut EN_ATTENTE) d'une consultation au format PDF (Médecin)")
+    @PreAuthorize("hasRole('MEDECIN')")
+    @GetMapping("/consultation/{consultationId}/pdf")
+    public ResponseEntity<byte[]> telechargerBonExamensPdf(
+            @PathVariable Long consultationId,
+            Authentication authentication) {
+        Long medecinId = getId(authentication);
+        byte[] pdfBytes = examenService.telechargerBonExamensPdf(consultationId, medecinId);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDispositionFormData("inline", "bon_examens_consultation_" + consultationId + ".pdf");
+        headers.setContentLength(pdfBytes.length);
+
+        return new ResponseEntity<>(pdfBytes, headers, HttpStatus.OK);
     }
 
     // ================================================================

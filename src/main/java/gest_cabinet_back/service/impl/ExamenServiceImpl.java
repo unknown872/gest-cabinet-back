@@ -19,6 +19,7 @@ import gest_cabinet_back.repository.DemandeExamenRepository;
 import gest_cabinet_back.repository.PatientRepository;
 import gest_cabinet_back.repository.RendezVousRepository;
 import gest_cabinet_back.repository.ResultatExamenRepository;
+import gest_cabinet_back.service.ExamenPdfService;
 import gest_cabinet_back.service.ExamenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -38,6 +39,7 @@ public class ExamenServiceImpl implements ExamenService {
     private final ConsultationRepository consultationRepository;
     private final PatientRepository patientRepository;
     private final RendezVousRepository rendezVousRepository;
+    private final ExamenPdfService examenPdfService;
 
     // ----------------------------------------------------------------
     // Actions MEDECIN
@@ -249,6 +251,30 @@ public class ExamenServiceImpl implements ExamenService {
         return demandes.stream()
                 .map(d -> versResponseDTO(d, true))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] telechargerBonExamensPdf(Long consultationId, Long medecinId) {
+        Consultation consultation = consultationRepository.findById(consultationId)
+                .orElseThrow(() -> new RessourceNotFoundException(
+                        "Consultation introuvable avec l'id : " + consultationId));
+
+        Long patientId = consultation.getDossierMedical().getPatient().getId();
+        if (!rendezVousRepository.existsByPatientIdAndMedecinId(patientId, medecinId)) {
+            throw new AccessDeniedException(
+                    "Accès refusé : aucune relation de prise en charge avec ce patient (RG11).");
+        }
+
+        List<DemandeExamen> demandesEnAttente = demandeExamenRepository
+                .findByConsultationIdAndStatutOrderByDateDemandeDesc(consultationId, StatutExamen.EN_ATTENTE);
+
+        if (demandesEnAttente.isEmpty()) {
+            throw new ConflictException(
+                    "Aucune demande d'examen en attente pour la consultation : " + consultationId);
+        }
+
+        return examenPdfService.genererBonExamensPdf(consultation, demandesEnAttente);
     }
 
     // ----------------------------------------------------------------

@@ -21,6 +21,7 @@ import gest_cabinet_back.repository.DemandeExamenRepository;
 import gest_cabinet_back.repository.PatientRepository;
 import gest_cabinet_back.repository.RendezVousRepository;
 import gest_cabinet_back.repository.ResultatExamenRepository;
+import gest_cabinet_back.service.ExamenPdfService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,8 @@ class ExamenServiceImplTest {
     private PatientRepository patientRepository;
     @Mock
     private RendezVousRepository rendezVousRepository;
+    @Mock
+    private ExamenPdfService examenPdfService;
 
     @InjectMocks
     private ExamenServiceImpl examenService;
@@ -309,5 +312,45 @@ class ExamenServiceImplTest {
 
         assertThrows(RessourceNotFoundException.class,
                 () -> examenService.consulterDemandeExamenMedecin(999L, 10L));
+    }
+
+    @Test
+    @DisplayName("Télécharger le bon d'examens PDF (statut EN_ATTENTE uniquement) avec succès")
+    void telechargerBonExamensPdf_Succes() {
+        byte[] expectedPdf = "%PDF-1.4".getBytes();
+        when(consultationRepository.findById(200L)).thenReturn(Optional.of(consultation));
+        when(rendezVousRepository.existsByPatientIdAndMedecinId(20L, 10L)).thenReturn(true);
+        when(demandeExamenRepository.findByConsultationIdAndStatutOrderByDateDemandeDesc(
+                200L, StatutExamen.EN_ATTENTE)).thenReturn(List.of(demande));
+        when(examenPdfService.genererBonExamensPdf(consultation, List.of(demande))).thenReturn(expectedPdf);
+
+        byte[] result = examenService.telechargerBonExamensPdf(200L, 10L);
+
+        assertArrayEquals(expectedPdf, result);
+        verify(examenPdfService).genererBonExamensPdf(consultation, List.of(demande));
+    }
+
+    @Test
+    @DisplayName("Refuser téléchargement du bon d'examens PDF si aucun examen EN_ATTENTE")
+    void telechargerBonExamensPdf_AucunExamenEnAttente() {
+        when(consultationRepository.findById(200L)).thenReturn(Optional.of(consultation));
+        when(rendezVousRepository.existsByPatientIdAndMedecinId(20L, 10L)).thenReturn(true);
+        when(demandeExamenRepository.findByConsultationIdAndStatutOrderByDateDemandeDesc(
+                200L, StatutExamen.EN_ATTENTE)).thenReturn(List.of());
+
+        assertThrows(ConflictException.class,
+                () -> examenService.telechargerBonExamensPdf(200L, 10L));
+        verifyNoInteractions(examenPdfService);
+    }
+
+    @Test
+    @DisplayName("Refuser téléchargement du bon d'examens PDF sans prise en charge (RG11)")
+    void telechargerBonExamensPdf_SansPriseEnCharge() {
+        when(consultationRepository.findById(200L)).thenReturn(Optional.of(consultation));
+        when(rendezVousRepository.existsByPatientIdAndMedecinId(20L, 999L)).thenReturn(false);
+
+        assertThrows(AccessDeniedException.class,
+                () -> examenService.telechargerBonExamensPdf(200L, 999L));
+        verifyNoInteractions(examenPdfService);
     }
 }
