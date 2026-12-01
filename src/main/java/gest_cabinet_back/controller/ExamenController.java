@@ -2,6 +2,7 @@ package gest_cabinet_back.controller;
 
 import gest_cabinet_back.dto.DemandeExamenRequestDTO;
 import gest_cabinet_back.dto.DemandeExamenResponseDTO;
+import gest_cabinet_back.dto.FichierResultatDTO;
 import gest_cabinet_back.dto.ResultatExamenRequestDTO;
 import gest_cabinet_back.model.StatutExamen;
 import gest_cabinet_back.security.CustomUserDetails;
@@ -17,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -76,15 +78,19 @@ public class ExamenController {
         return ResponseEntity.ok(examenService.annulerDemandeExamen(id, medecinId));
     }
 
-    @Operation(summary = "Saisir ou mettre à jour les résultats d'un examen (M6.4)")
+    @Operation(summary = "Saisir ou mettre à jour les résultats d'un examen avec fichier joint optionnel (M6.4)")
     @PreAuthorize("hasRole('MEDECIN')")
-    @PutMapping("/{id}/resultat")
+    @PutMapping(value = "/{id}/resultat", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<DemandeExamenResponseDTO> saisirResultatExamen(
             @PathVariable Long id,
-            @Valid @RequestBody ResultatExamenRequestDTO dto,
+            @RequestParam("compteRendu") String compteRendu,
+            @RequestParam("valeursAnalyse") String valeursAnalyse,
+            @RequestParam(value = "fichierJointUrl", required = false) String fichierJointUrl,
+            @RequestPart(value = "file", required = false) MultipartFile file,
             Authentication authentication) {
         Long medecinId = getId(authentication);
-        return ResponseEntity.ok(examenService.saisirResultatExamen(id, dto, medecinId));
+        ResultatExamenRequestDTO dto = new ResultatExamenRequestDTO(compteRendu, valeursAnalyse, fichierJointUrl);
+        return ResponseEntity.ok(examenService.saisirResultatExamen(id, dto, file, medecinId));
     }
 
     @Operation(summary = "Valider le résultat d'un examen pour le rendre visible au patient (M6.5 / RG20)")
@@ -187,11 +193,40 @@ public class ExamenController {
     }
 
     // ================================================================
+    // Téléchargement fichier joint résultat (Médecin & Patient autorisés)
+    // ================================================================
+
+    @Operation(summary = "Télécharger le fichier joint d'un résultat d'examen (Médecin RG11 / Patient RG20)")
+    @PreAuthorize("hasAnyRole('MEDECIN', 'PATIENT')")
+    @GetMapping({"/{id}/resultat/fichier", "/{id}/resultat/fichier/{fileName}"})
+    public ResponseEntity<byte[]> telechargerFichierResultat(
+            @PathVariable Long id,
+            @PathVariable(required = false) String fileName,
+            Authentication authentication) {
+        Long userId = getId(authentication);
+        boolean isMedecin = isMedecin(authentication);
+
+        FichierResultatDTO fichier = examenService.telechargerFichierResultat(id, userId, isMedecin);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(fichier.getContentType()));
+        headers.setContentDispositionFormData("inline", fichier.getNomFichier());
+        headers.setContentLength(fichier.getContenu().length);
+
+        return new ResponseEntity<>(fichier.getContenu(), headers, HttpStatus.OK);
+    }
+
+    // ================================================================
     // Helpers
     // ================================================================
 
     private Long getId(Authentication auth) {
         CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
         return userDetails.getUtilisateur().getId();
+    }
+
+    private boolean isMedecin(Authentication auth) {
+        return auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_MEDECIN"));
     }
 }

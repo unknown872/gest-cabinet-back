@@ -2,6 +2,7 @@ package gest_cabinet_back.service.impl;
 
 import gest_cabinet_back.dto.DemandeExamenRequestDTO;
 import gest_cabinet_back.dto.DemandeExamenResponseDTO;
+import gest_cabinet_back.dto.FichierResultatDTO;
 import gest_cabinet_back.dto.ResultatExamenRequestDTO;
 import gest_cabinet_back.dto.ResultatExamenResponseDTO;
 import gest_cabinet_back.exception.BadRequestException;
@@ -21,10 +22,12 @@ import gest_cabinet_back.repository.RendezVousRepository;
 import gest_cabinet_back.repository.ResultatExamenRepository;
 import gest_cabinet_back.service.ExamenPdfService;
 import gest_cabinet_back.service.ExamenService;
+import gest_cabinet_back.service.FichierStorageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -40,6 +43,7 @@ public class ExamenServiceImpl implements ExamenService {
     private final PatientRepository patientRepository;
     private final RendezVousRepository rendezVousRepository;
     private final ExamenPdfService examenPdfService;
+    private final FichierStorageService fichierStorageService;
 
     // ----------------------------------------------------------------
     // Actions MEDECIN
@@ -133,7 +137,7 @@ public class ExamenServiceImpl implements ExamenService {
 
     @Override
     public DemandeExamenResponseDTO saisirResultatExamen(
-            Long demandeId, ResultatExamenRequestDTO dto, Long medecinId) {
+            Long demandeId, ResultatExamenRequestDTO dto, MultipartFile file, Long medecinId) {
         if (dto == null
                 || dto.getCompteRendu() == null || dto.getCompteRendu().isBlank()
                 || dto.getValeursAnalyse() == null || dto.getValeursAnalyse().isBlank()) {
@@ -160,13 +164,27 @@ public class ExamenServiceImpl implements ExamenService {
         resultat.setDateResultat(LocalDateTime.now());
         resultat.setCompteRendu(dto.getCompteRendu().trim());
         resultat.setValeursAnalyse(dto.getValeursAnalyse().trim());
-        resultat.setFichierJointUrl(dto.getFichierJointUrl());
+
+        String ancienNomFichier = null;
+        if (file != null && !file.isEmpty()) {
+            ancienNomFichier = extraireNomFichierLocal(demandeId, resultat.getFichierJointUrl());
+            String nouveauNomFichier = fichierStorageService.stockerFichierResultatExamen(demandeId, file);
+            resultat.setFichierJointUrl(construireUrlFichierResultat(demandeId, nouveauNomFichier));
+        } else if (dto.getFichierJointUrl() != null && !dto.getFichierJointUrl().isBlank()) {
+            resultat.setFichierJointUrl(dto.getFichierJointUrl().trim());
+        }
 
         demande.attacherResultat(resultat);
         demande.marquerComplete();
 
         resultatExamenRepository.save(resultat);
-        return versResponseDTO(demandeExamenRepository.save(demande), true);
+        DemandeExamen saved = demandeExamenRepository.save(demande);
+
+        if (ancienNomFichier != null) {
+            fichierStorageService.supprimerFichierSiPresent(ancienNomFichier);
+        }
+
+        return versResponseDTO(saved, true);
     }
 
     @Override
@@ -312,6 +330,51 @@ public class ExamenServiceImpl implements ExamenService {
     }
 
     // ----------------------------------------------------------------
+    // Téléchargement fichier joint résultat
+    // ----------------------------------------------------------------
+
+    @Override
+    @Transactional(readOnly = true)
+    public FichierResultatDTO telechargerFichierResultat(Long demandeId, Long utilisateurId, boolean isMedecin) {
+        DemandeExamen demande = demandeExamenRepository.findById(demandeId)
+                .orElseThrow(() -> new RessourceNotFoundException(
+                        "Demande d'examen introuvable avec l'id : " + demandeId));
+
+        Long patientId = demande.getConsultation().getDossierMedical().getPatient().getId();
+
+        if (isMedecin) {
+            if (!rendezVousRepository.existsByPatientIdAndMedecinId(patientId, utilisateurId)) {
+                throw new AccessDeniedException(
+                        "Accès refusé : aucune relation de prise en charge avec ce patient (RG11).");
+            }
+        } else {
+            if (!patientId.equals(utilisateurId)) {
+                throw new AccessDeniedException("Accès refusé : cet examen ne vous appartient pas.");
+            }
+        }
+
+        ResultatExamen resultat = demande.getResultat();
+        if (resultat == null || resultat.getFichierJointUrl() == null || resultat.getFichierJointUrl().isBlank()) {
+            throw new RessourceNotFoundException("Aucun fichier joint n'est associé à ce résultat d'examen.");
+        }
+
+        if (!isMedecin && !resultat.isValide()) {
+            throw new ConflictException(
+                    "Le fichier du résultat n'est disponible qu'après validation par le médecin (RG20).");
+        }
+
+        String nomFichier = extraireNomFichierLocal(demandeId, resultat.getFichierJointUrl());
+        if (nomFichier == null) {
+            throw new BadRequestException(
+                    "Le fichier joint correspond à une ressource externe : " + resultat.getFichierJointUrl());
+        }
+
+        byte[] contenu = fichierStorageService.lireFichierResultatExamen(nomFichier);
+        String contentType = fichierStorageService.determinerContentType(nomFichier);
+        return new FichierResultatDTO(contenu, nomFichier, contentType);
+    }
+
+    // ----------------------------------------------------------------
     // Helpers & Mappers
     // ----------------------------------------------------------------
 
@@ -372,5 +435,20 @@ public class ExamenServiceImpl implements ExamenService {
         }
 
         return dto;
+    }
+
+    private String construireUrlFichierResultat(Long demandeId, String nomFichier) {
+        return "/api/examens/" + demandeId + "/resultat/fichier/" + nomFichier;
+    }
+
+    private String extraireNomFichierLocal(Long demandeId, String fichierJointUrl) {
+        if (fichierJointUrl == null || fichierJointUrl.isBlank()) {
+            return null;
+        }
+        String prefix = "/api/examens/" + demandeId + "/resultat/fichier/";
+        if (fichierJointUrl.startsWith(prefix) && fichierJointUrl.length() > prefix.length()) {
+            return fichierJointUrl.substring(prefix.length());
+        }
+        return null;
     }
 }

@@ -2,8 +2,10 @@ package gest_cabinet_back.service;
 
 import gest_cabinet_back.dto.DemandeExamenRequestDTO;
 import gest_cabinet_back.dto.DemandeExamenResponseDTO;
+import gest_cabinet_back.dto.FichierResultatDTO;
 import gest_cabinet_back.dto.ResultatExamenRequestDTO;
 import gest_cabinet_back.model.StatutExamen;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -19,7 +21,8 @@ public interface ExamenService {
 
     DemandeExamenResponseDTO annulerDemandeExamen(Long demandeId, Long medecinId);
 
-    DemandeExamenResponseDTO saisirResultatExamen(Long demandeId, ResultatExamenRequestDTO dto, Long medecinId);
+    DemandeExamenResponseDTO saisirResultatExamen(
+            Long demandeId, ResultatExamenRequestDTO dto, MultipartFile file, Long medecinId);
 
     DemandeExamenResponseDTO validerResultatExamen(Long demandeId, Long medecinId);
 
@@ -40,4 +43,8 @@ public interface ExamenService {
     List<DemandeExamenResponseDTO> listerMesResultatsDisponibles(Long patientId);
 
     DemandeExamenResponseDTO consulterMonExamen(Long demandeId, Long patientId);
+
+    // --- Téléchargement fichier joint résultat (Médecin & Patient autorisés) ---
+
+    FichierResultatDTO telechargerFichierResultat(Long demandeId, Long utilisateurId, boolean isMedecin);
 }

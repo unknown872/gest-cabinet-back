@@ -2,6 +2,7 @@ package gest_cabinet_back.service.impl;
 
 import gest_cabinet_back.dto.DemandeExamenRequestDTO;
 import gest_cabinet_back.dto.DemandeExamenResponseDTO;
+import gest_cabinet_back.dto.FichierResultatDTO;
 import gest_cabinet_back.dto.ResultatExamenRequestDTO;
 import gest_cabinet_back.exception.BadRequestException;
 import gest_cabinet_back.exception.ConflictException;
@@ -22,6 +23,7 @@ import gest_cabinet_back.repository.PatientRepository;
 import gest_cabinet_back.repository.RendezVousRepository;
 import gest_cabinet_back.repository.ResultatExamenRepository;
 import gest_cabinet_back.service.ExamenPdfService;
+import gest_cabinet_back.service.FichierStorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDateTime;
@@ -54,6 +57,8 @@ class ExamenServiceImplTest {
     private RendezVousRepository rendezVousRepository;
     @Mock
     private ExamenPdfService examenPdfService;
+    @Mock
+    private FichierStorageService fichierStorageService;
 
     @InjectMocks
     private ExamenServiceImpl examenService;
@@ -189,7 +194,7 @@ class ExamenServiceImplTest {
         ResultatExamenRequestDTO dto = new ResultatExamenRequestDTO(
                 "Hémogramme normal", "GB: 6.5, Hb: 13.8", "/files/res-300.pdf");
 
-        DemandeExamenResponseDTO response = examenService.saisirResultatExamen(300L, dto, 10L);
+        DemandeExamenResponseDTO response = examenService.saisirResultatExamen(300L, dto, null, 10L);
 
         assertEquals(StatutExamen.TERMINE, response.getStatut());
         assertNotNull(response.getResultat());
@@ -352,5 +357,90 @@ class ExamenServiceImplTest {
         assertThrows(AccessDeniedException.class,
                 () -> examenService.telechargerBonExamensPdf(200L, 999L));
         verifyNoInteractions(examenPdfService);
+    }
+
+    @Test
+    @DisplayName("Saisir résultat avec fichier joint renseigne automatiquement fichierJointUrl (M6.4)")
+    void saisirResultatExamen_AvecFichierJoint_Succes() {
+        ResultatExamen ancienRes = new ResultatExamen();
+        ancienRes.setId(400L);
+        ancienRes.setCompteRendu("Ancien");
+        ancienRes.setValeursAnalyse("Anciennes");
+        ancienRes.setValide(false);
+        ancienRes.setFichierJointUrl("/api/examens/300/resultat/fichier/ancien.pdf");
+        demande.attacherResultat(ancienRes);
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "compte_rendu.pdf", "application/pdf", "pdf-bytes".getBytes());
+
+        when(demandeExamenRepository.findById(300L)).thenReturn(Optional.of(demande));
+        when(fichierStorageService.stockerFichierResultatExamen(300L, file)).thenReturn("resultat_300_uuid.pdf");
+        when(resultatExamenRepository.save(any(ResultatExamen.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(demandeExamenRepository.save(any(DemandeExamen.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ResultatExamenRequestDTO dto = new ResultatExamenRequestDTO(
+                "Hémogramme normal", "GB: 6.5, Hb: 13.8", null);
+        DemandeExamenResponseDTO response = examenService.saisirResultatExamen(300L, dto, file, 10L);
+
+        assertEquals(StatutExamen.TERMINE, response.getStatut());
+        assertNotNull(response.getResultat());
+        assertEquals("/api/examens/300/resultat/fichier/resultat_300_uuid.pdf",
+                response.getResultat().getFichierJointUrl());
+        verify(fichierStorageService).supprimerFichierSiPresent("ancien.pdf");
+    }
+
+    @Test
+    @DisplayName("Refuser saisie avec fichier si le résultat est déjà validé (RG20)")
+    void saisirResultatExamen_ResultatDejaValide() {
+        ResultatExamen res = new ResultatExamen();
+        res.setId(400L);
+        res.setValide(true);
+        demande.attacherResultat(res);
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "compte_rendu.pdf", "application/pdf", "pdf-bytes".getBytes());
+        when(demandeExamenRepository.findById(300L)).thenReturn(Optional.of(demande));
+
+        ResultatExamenRequestDTO dto = new ResultatExamenRequestDTO("RAS", "Normales", null);
+        assertThrows(ConflictException.class,
+                () -> examenService.saisirResultatExamen(300L, dto, file, 10L));
+        verifyNoInteractions(fichierStorageService);
+    }
+
+    @Test
+    @DisplayName("Patient ne peut pas télécharger le fichier d'un résultat non validé (RG20)")
+    void telechargerFichierResultat_PatientResultatNonValide() {
+        ResultatExamen res = new ResultatExamen();
+        res.setId(400L);
+        res.setValide(false);
+        res.setFichierJointUrl("/api/examens/300/resultat/fichier/resultat_300_uuid.pdf");
+        demande.attacherResultat(res);
+
+        when(demandeExamenRepository.findById(300L)).thenReturn(Optional.of(demande));
+
+        assertThrows(ConflictException.class,
+                () -> examenService.telechargerFichierResultat(300L, 20L, false));
+        verifyNoInteractions(fichierStorageService);
+    }
+
+    @Test
+    @DisplayName("Patient télécharge le fichier d'un résultat validé avec succès (RG20)")
+    void telechargerFichierResultat_PatientValideSucces() {
+        ResultatExamen res = new ResultatExamen();
+        res.setId(400L);
+        res.setValide(true);
+        res.setFichierJointUrl("/api/examens/300/resultat/fichier/resultat_300_uuid.pdf");
+        demande.attacherResultat(res);
+
+        byte[] bytes = "pdf-bytes".getBytes();
+        when(demandeExamenRepository.findById(300L)).thenReturn(Optional.of(demande));
+        when(fichierStorageService.lireFichierResultatExamen("resultat_300_uuid.pdf")).thenReturn(bytes);
+        when(fichierStorageService.determinerContentType("resultat_300_uuid.pdf")).thenReturn("application/pdf");
+
+        FichierResultatDTO dto = examenService.telechargerFichierResultat(300L, 20L, false);
+
+        assertArrayEquals(bytes, dto.getContenu());
+        assertEquals("resultat_300_uuid.pdf", dto.getNomFichier());
+        assertEquals("application/pdf", dto.getContentType());
     }
 }
