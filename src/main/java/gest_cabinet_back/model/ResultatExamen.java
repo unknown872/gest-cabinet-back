@@ -29,5 +29,14 @@ public class ResultatExamen {
 
     @Column(nullable = false)
     private String valeursAnalyse;
-    
+
+    @Column(nullable = false)
+    private boolean valide = false;
+
+    private LocalDateTime dateValidation;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "demande_examen_id", nullable = false, unique = true)
+    private DemandeExamen demandeExamen;
+
 }
