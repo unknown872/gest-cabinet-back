@@ -30,6 +30,22 @@ public class DemandeExamen {
     @Column(nullable = false)
     private StatutExamen statut = StatutExamen.EN_ATTENTE;
 
-    
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "consultation_id", nullable = false)
+    private Consultation consultation;
+
+    @OneToOne(mappedBy = "demandeExamen", cascade = CascadeType.ALL, orphanRemoval = true)
+    private ResultatExamen resultat;
+
+    public void marquerComplete() {
+        this.statut = StatutExamen.TERMINE;
+    }
+
+    public void attacherResultat(ResultatExamen resultat) {
+        this.resultat = resultat;
+        if (resultat != null) {
+            resultat.setDemandeExamen(this);
+        }
+    }
 
 }
