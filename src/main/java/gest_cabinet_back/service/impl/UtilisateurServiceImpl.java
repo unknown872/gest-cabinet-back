@@ -6,7 +6,9 @@ import gest_cabinet_back.model.Administrateur;
 import gest_cabinet_back.model.Medecin;
 import gest_cabinet_back.model.Patient;
 import gest_cabinet_back.model.Secretaire;
+import gest_cabinet_back.model.Specialite;
 import gest_cabinet_back.model.Utilisateur;
+import gest_cabinet_back.repository.SpecialiteRepository;
 import gest_cabinet_back.repository.UtilisateurRepository;
 import gest_cabinet_back.service.UtilisateurService;
 import gest_cabinet_back.exception.RessourceNotFoundException;
@@ -23,10 +25,15 @@ import java.util.*;
 public class UtilisateurServiceImpl implements UtilisateurService {
 
     private final UtilisateurRepository utilisateurRepository;
+    private final SpecialiteRepository specialiteRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public UtilisateurServiceImpl(UtilisateurRepository utilisateurRepository, PasswordEncoder passwordEncoder) {
+    public UtilisateurServiceImpl(
+            UtilisateurRepository utilisateurRepository,
+            SpecialiteRepository specialiteRepository,
+            PasswordEncoder passwordEncoder) {
         this.utilisateurRepository = utilisateurRepository;
+        this.specialiteRepository = specialiteRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -64,12 +71,24 @@ public class UtilisateurServiceImpl implements UtilisateurService {
             case MEDECIN -> {
                 Medecin medecin = new Medecin();
                 medecin.setSignatureNumerique(dto.getSignatureNumerique());
+                if (dto.getSpecialiteIds() != null && !dto.getSpecialiteIds().isEmpty()) {
+                    List<Specialite> specialites = specialiteRepository.findAllById(dto.getSpecialiteIds());
+                    long requestedCount = dto.getSpecialiteIds().stream().distinct().count();
+                    if (specialites.size() != requestedCount) {
+                        throw new RessourceNotFoundException("Une ou plusieurs specialites sont introuvables.");
+                    }
+                    medecin.setSpecialites(specialites);
+                }
                 yield medecin;
             }
 
             case SECRETAIRE -> new Secretaire();
 
-            case PATIENT -> new Patient();
+            case PATIENT -> {
+                Patient patient = new Patient();
+                patient.setNumSecuSocial(dto.getNumSecuSocial());
+                yield patient;
+            }
         };
 
         // Informations communes
@@ -135,6 +154,13 @@ public class UtilisateurServiceImpl implements UtilisateurService {
         Utilisateur utilisateur = trouverOuLeverException(id);
         utilisateur.setActif(false);
         utilisateurRepository.save(utilisateur);
+    }
+
+    @Override
+    public UtilisateurResponseDTO reactiver(Long id) {
+        Utilisateur utilisateur = trouverOuLeverException(id);
+        utilisateur.setActif(true);
+        return versDto(utilisateurRepository.save(utilisateur));
     }
 
     private Utilisateur trouverOuLeverException(Long id) {

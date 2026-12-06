@@ -1,6 +1,7 @@
 package gest_cabinet_back.controller;
 
 import gest_cabinet_back.model.Specialite;
+import gest_cabinet_back.dto.SpecialiteOptionResponseDTO;
 import gest_cabinet_back.service.SpecialiteService;
 import java.util.*;
 
@@ -24,6 +25,14 @@ public class SpecialiteController {
     @GetMapping
     public List<Specialite> findAll() {
         return specialiteService.findAll();
+    }
+
+    @PreAuthorize("hasRole('ADMINISTRATEUR')")
+    @GetMapping("/options")
+    public List<SpecialiteOptionResponseDTO> listerOptions() {
+        return specialiteService.findAll().stream()
+                .map(specialite -> new SpecialiteOptionResponseDTO(specialite.getId(), specialite.getLibelle()))
+                .toList();
     }
 
     @PreAuthorize("hasAnyRole('ADMINISTRATEUR','MEDECIN','SECRETAIRE', 'PATIENT')")

@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @Getter
 @Setter
@@ -33,12 +34,9 @@ public class UtilisateurRequestDTO {
     @NotNull(message = "La date de naissance est obligatoire.")
     private LocalDate dateNaissance;
 
-    //Medecin
-    private String rpps;
+    // Medecin
+    private List<Long> specialiteIds;
     private String signatureNumerique;
-
-    // Secretaire
-    private String matricule;
 
     // Patient
     private String numSecuSocial;
