@@ -18,4 +18,6 @@ public interface UtilisateurService {
 
     void desactiver(Long id);
 
+    UtilisateurResponseDTO reactiver(Long id);
+
 }

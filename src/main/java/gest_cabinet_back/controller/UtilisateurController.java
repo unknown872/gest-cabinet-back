@@ -51,4 +51,10 @@ public class UtilisateurController {
         return ResponseEntity.noContent().build();
     }
 
+    @PreAuthorize("hasRole('ADMINISTRATEUR')")
+    @PatchMapping("/{id}/reactiver")
+    public UtilisateurResponseDTO reactiver(@PathVariable Long id) {
+        return utilisateurService.reactiver(id);
+    }
+
 }
