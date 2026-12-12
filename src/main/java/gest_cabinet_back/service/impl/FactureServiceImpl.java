@@ -53,8 +53,8 @@ public class FactureServiceImpl implements FactureService {
     private final RendezVousRepository rendezVousRepository;
     private final FacturePdfService facturePdfService;
 
-    @Value("${app.facturation.tarif-consultation-defaut:15000.0}")
-    private double tarifConsultationDefaut = 15000.0;
+    @Value("${app.facturation.tarif-consultation-defaut:5000.0}")
+    private double tarifConsultationDefaut = 5000.0;
 
     @Override
     public FactureResponseDTO genererFacture(FactureCreateRequestDTO dto) {
