@@ -16,6 +16,7 @@ import gest_cabinet_back.repository.ConsultationRepository;
 import gest_cabinet_back.repository.DossierMedicalRepository;
 import gest_cabinet_back.repository.PatientRepository;
 import gest_cabinet_back.repository.RendezVousRepository;
+import gest_cabinet_back.service.FactureService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,6 +43,8 @@ class ConsultationServiceImplTest {
     private DossierMedicalRepository dossierMedicalRepository;
     @Mock
     private PatientRepository patientRepository;
+    @Mock
+    private FactureService factureService;
 
     @InjectMocks
     private ConsultationServiceImpl consultationService;

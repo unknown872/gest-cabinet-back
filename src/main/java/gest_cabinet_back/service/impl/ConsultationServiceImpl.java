@@ -19,6 +19,7 @@ import gest_cabinet_back.repository.DossierMedicalRepository;
 import gest_cabinet_back.repository.PatientRepository;
 import gest_cabinet_back.repository.RendezVousRepository;
 import gest_cabinet_back.service.ConsultationService;
+import gest_cabinet_back.service.FactureService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ public class ConsultationServiceImpl implements ConsultationService {
     private final RendezVousRepository rendezVousRepository;
     private final DossierMedicalRepository dossierMedicalRepository;
     private final PatientRepository patientRepository;
+    private final FactureService factureService;
 
     // ----------------------------------------------------------------
     // Actions MEDECIN
@@ -146,7 +148,10 @@ public class ConsultationServiceImpl implements ConsultationService {
         rdv.setStatut(StatutRdv.HONORE_PRESENT);
         rendezVousRepository.save(rdv);
 
-        return versDtoMedecin(consultationRepository.save(consultation));
+        Consultation saved = consultationRepository.save(consultation);
+        factureService.genererFactureAutomatiquePourConsultation(saved);
+
+        return versDtoMedecin(saved);
     }
 
     @Override
