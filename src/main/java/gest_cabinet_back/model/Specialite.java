@@ -1,5 +1,6 @@
 package gest_cabinet_back.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import java.util.*;
@@ -24,6 +25,7 @@ public class Specialite {
     private String description;
 
     @ManyToMany(mappedBy = "specialites")
+    @JsonIgnore
     private List<Medecin> medecins = new ArrayList<>();
 
 }

@@ -28,9 +28,12 @@ public class FichierStorageService {
     );
 
     private final Path examensRootLocation;
+    private final Path dossiersMedicauxRootLocation;
 
     public FichierStorageService(@Value("${app.upload.dir:uploads}") String uploadDir) {
         this.examensRootLocation = Paths.get(uploadDir, "examens").toAbsolutePath().normalize();
+        this.dossiersMedicauxRootLocation = Paths.get(uploadDir, "dossiers-medicaux")
+                .toAbsolutePath().normalize();
     }
 
     /**
@@ -101,12 +104,66 @@ public class FichierStorageService {
         return CONTENT_TYPES_PAR_EXTENSION.getOrDefault(extension, MediaType.APPLICATION_OCTET_STREAM_VALUE);
     }
 
+    public String stockerDocumentMedical(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BadRequestException("Le fichier à téléverser est obligatoire et ne peut pas être vide.");
+        }
+
+        String extension = extraireExtension(file.getOriginalFilename());
+        if (!EXTENSIONS_AUTORISEES.contains(extension)) {
+            throw new BadRequestException("Format de fichier non autorisé. Formats acceptés : PDF, JPEG, PNG.");
+        }
+        String contentType = file.getContentType();
+        if (contentType != null && !CONTENT_TYPES_PAR_EXTENSION.containsValue(contentType.toLowerCase())) {
+            throw new BadRequestException(
+                    "Type MIME non autorisé (" + contentType + "). Types acceptés : PDF, JPEG, PNG.");
+        }
+
+        String storedFilename = "document_" + UUID.randomUUID() + "." + extension;
+        try {
+            Files.createDirectories(dossiersMedicauxRootLocation);
+            Path targetPath = resoudreCheminSecurise(dossiersMedicauxRootLocation, storedFilename);
+            Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
+            return storedFilename;
+        } catch (IOException e) {
+            throw new RuntimeException("Erreur lors de l'enregistrement du document médical.", e);
+        }
+    }
+
+    public byte[] lireFichierDocumentMedical(String storedFilename) {
+        Path filePath = resoudreCheminSecurise(dossiersMedicauxRootLocation, storedFilename);
+        if (!Files.exists(filePath) || !Files.isRegularFile(filePath)) {
+            throw new RessourceNotFoundException("Document médical introuvable.");
+        }
+        try {
+            return Files.readAllBytes(filePath);
+        } catch (IOException e) {
+            throw new RuntimeException("Erreur lors de la lecture du document médical.", e);
+        }
+    }
+
+    public void supprimerDocumentMedical(String storedFilename) {
+        try {
+            Files.deleteIfExists(resoudreCheminSecurise(dossiersMedicauxRootLocation, storedFilename));
+        } catch (IOException e) {
+            throw new RuntimeException("Erreur lors de la suppression du document médical.", e);
+        }
+    }
+
+    public String determinerContentTypeDocumentMedical(String storedFilename) {
+        return determinerContentType(storedFilename);
+    }
+
     private Path resoudreCheminSecurise(String filename) {
+        return resoudreCheminSecurise(examensRootLocation, filename);
+    }
+
+    private Path resoudreCheminSecurise(Path rootLocation, String filename) {
         if (filename == null || filename.isBlank()) {
             throw new BadRequestException("Nom de fichier invalide.");
         }
-        Path resolved = examensRootLocation.resolve(filename).normalize();
-        if (!resolved.startsWith(examensRootLocation)) {
+        Path resolved = rootLocation.resolve(filename).normalize();
+        if (!resolved.startsWith(rootLocation)) {
             throw new BadRequestException("Chemin de fichier non autorisé.");
         }
         return resolved;
