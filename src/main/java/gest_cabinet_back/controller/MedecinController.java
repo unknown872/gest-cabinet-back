@@ -1,5 +1,6 @@
 package gest_cabinet_back.controller;
 
+import gest_cabinet_back.dto.MedecinResponseDTO;
 import gest_cabinet_back.model.Medecin;
 import gest_cabinet_back.service.MedecinService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -9,8 +10,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/medecins")
@@ -22,8 +25,11 @@ public class MedecinController {
     @PreAuthorize("hasAnyRole('ADMINISTRATEUR','MEDECIN','SECRETAIRE','PATIENT')")
     @Operation(summary = "Find all medecins")
     @GetMapping
-    public List<Medecin> findAll() {
-        return medecinService.findAll();
+    @Transactional(readOnly = true)
+    public List<MedecinResponseDTO> findAll() {
+        return medecinService.findAll().stream()
+                .map(MedecinResponseDTO::from)
+                .collect(Collectors.toList());
     }
 
     @PreAuthorize("hasRole('ADMINISTRATEUR')")

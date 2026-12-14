@@ -21,7 +21,7 @@ public class PatientDirectoryController {
 
     private final PatientRepository patientRepository;
 
-@Operation(summary = "List all patients for secretary appointment booking")
+    @Operation(summary = "Lister les patients et leurs coordonnées pour la secrétaire")
     @PreAuthorize("hasRole('SECRETAIRE')")
     @GetMapping("/secretaire")
     @Transactional(readOnly = true)
@@ -34,7 +34,12 @@ public class PatientDirectoryController {
                         patient.getId(),
                         patient.getCodePatient(),
                         patient.getNom(),
-                        patient.getPrenom()))
+                        patient.getPrenom(),
+                        patient.getGenre(),
+                        patient.getDateNaissance(),
+                        patient.getTelephone(),
+                        patient.getEmail(),
+                        patient.isActif()))
                 .toList();
     }
 }

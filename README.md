@@ -282,3 +282,30 @@ Pour cela, utilisez l'endpoint d'inscription publique suivant :
 Cette route permet aux patients de s'inscrire directement sur la plateforme sans intervention préalable de l'administrateur.
 
 > **Remarque :** Cette inscription directe concerne uniquement les patients. La création des comptes `MEDECIN` et `SECRETAIRE` doit passer par le compte administrateur.
+
+### 4. Gestion du dossier médical
+
+Les patients peuvent consulter leur propre dossier et ses documents. Un médecin ne peut consulter ou modifier un dossier, ni gérer ses documents, que s'il a une relation de prise en charge avec le patient.
+
+| Opération | Méthode HTTP | Endpoint | Accès |
+|---|---|---|---|
+| Consulter mon dossier médical | `GET` | `/api/dossiers-medicaux/mon-dossier` | Patient |
+| Consulter le dossier d'un patient | `GET` | `/api/dossiers-medicaux/patient/{patientId}` | Médecin |
+| Modifier les informations médicales | `PUT` | `/api/dossiers-medicaux/patient/{patientId}` | Médecin |
+| Lister mes documents | `GET` | `/api/dossiers-medicaux/mon-dossier/documents` | Patient |
+| Lister les documents d'un patient | `GET` | `/api/dossiers-medicaux/patient/{patientId}/documents` | Médecin |
+| Ajouter un document | `POST` | `/api/dossiers-medicaux/patient/{patientId}/documents` | Médecin |
+| Télécharger un document | `GET` | `/api/dossiers-medicaux/documents/{documentId}/fichier` | Patient propriétaire ou médecin autorisé |
+| Supprimer un document | `DELETE` | `/api/dossiers-medicaux/patient/{patientId}/documents/{documentId}` | Médecin |
+
+La mise à jour JSON accepte `groupeSanguin`, `antecedents`, `allergies` et `traitementsEnCours`. L'ajout d'un document utilise `multipart/form-data` avec les champs `titre`, `typeDocument` (`ANALYSE`, `RADIO`, `COMPTE_RENDU` ou `AUTRE`), `description` (facultatif) et `file`. Les formats de fichier acceptés sont PDF, JPEG et PNG. Un dossier est créé automatiquement lors de sa première consultation si le patient n'en possède pas encore.
+
+### 5. Annuaire des patients pour la secrétaire
+
+La secrétaire peut récupérer la liste des patients sous forme de lignes prêtes à afficher dans un tableau :
+
+```http
+GET http://localhost:8080/api/patients/secretaire
+```
+
+Cette route nécessite un compte connecté avec le rôle `SECRETAIRE`. La réponse contient pour chaque patient son identifiant, son code, son nom, son prénom, son genre, sa date de naissance, son téléphone, son email et son statut actif. La liste est triée par nom puis prénom. Les informations médicales et le numéro de sécurité sociale ne sont pas inclus.
