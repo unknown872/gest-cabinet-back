@@ -11,7 +11,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.StandardCopyOption;
+import java.util.Base64;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -20,6 +22,11 @@ import java.util.UUID;
 public class FichierStorageService {
 
     private static final Set<String> EXTENSIONS_AUTORISEES = Set.of("pdf", "jpg", "jpeg", "png");
+    private static final String SIGNATURE_DATA_URL_PREFIX = "data:image/png;base64,";
+    private static final int MAX_SIGNATURE_SIZE_BYTES = 2 * 1024 * 1024;
+    private static final byte[] PNG_SIGNATURE = {
+            (byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
+    };
     private static final Map<String, String> CONTENT_TYPES_PAR_EXTENSION = Map.of(
             "pdf", MediaType.APPLICATION_PDF_VALUE,
             "jpg", MediaType.IMAGE_JPEG_VALUE,
@@ -29,11 +36,124 @@ public class FichierStorageService {
 
     private final Path examensRootLocation;
     private final Path dossiersMedicauxRootLocation;
+    private final Path signaturesMedecinsRootLocation;
 
     public FichierStorageService(@Value("${app.upload.dir:uploads}") String uploadDir) {
         this.examensRootLocation = Paths.get(uploadDir, "examens").toAbsolutePath().normalize();
         this.dossiersMedicauxRootLocation = Paths.get(uploadDir, "dossiers-medicaux")
                 .toAbsolutePath().normalize();
+        this.signaturesMedecinsRootLocation = Paths.get(uploadDir, "signatures-medecins")
+                .toAbsolutePath().normalize();
+    }
+
+    public String stockerSignatureMedecin(Long medecinId, String dataUrl) {
+        if (medecinId == null || dataUrl == null || !dataUrl.startsWith(SIGNATURE_DATA_URL_PREFIX)) {
+            throw new BadRequestException("La signature doit être une image PNG valide.");
+        }
+
+        String encodedImage = dataUrl.substring(SIGNATURE_DATA_URL_PREFIX.length());
+        int maxEncodedLength = ((MAX_SIGNATURE_SIZE_BYTES + 2) / 3) * 4;
+        if (encodedImage.isBlank() || encodedImage.length() > maxEncodedLength) {
+            throw new BadRequestException("La signature PNG est vide ou dépasse la taille maximale autorisée.");
+        }
+
+        byte[] imageBytes;
+        try {
+            imageBytes = Base64.getDecoder().decode(encodedImage);
+        } catch (IllegalArgumentException exception) {
+            throw new BadRequestException("La signature PNG est invalide.");
+        }
+
+        if (imageBytes.length == 0 || imageBytes.length > MAX_SIGNATURE_SIZE_BYTES || !isPng(imageBytes)) {
+            throw new BadRequestException("La signature doit être une image PNG valide de moins de 2 Mo.");
+        }
+
+        String storedFilename = "signature_medecin_" + medecinId + "_" + UUID.randomUUID() + ".png";
+        try {
+            Files.createDirectories(signaturesMedecinsRootLocation);
+            Path targetPath = resoudreCheminSecurise(signaturesMedecinsRootLocation, storedFilename);
+            Files.write(targetPath, imageBytes, StandardOpenOption.CREATE_NEW);
+            return storedFilename;
+        } catch (IOException exception) {
+            throw new RuntimeException("Erreur lors de l'enregistrement de la signature du médecin.", exception);
+        }
+    }
+
+    public String lireSignatureNumerique(String storedValue) {
+        if (storedValue == null || storedValue.isBlank()) {
+            return null;
+        }
+        if (storedValue.startsWith(SIGNATURE_DATA_URL_PREFIX) || !isStoredSignatureFilename(storedValue)) {
+            return storedValue;
+        }
+
+        Path filePath = resoudreCheminSecurise(signaturesMedecinsRootLocation, storedValue);
+        if (!Files.exists(filePath) || !Files.isRegularFile(filePath)) {
+            throw new RessourceNotFoundException("Fichier de signature introuvable.");
+        }
+        try {
+            return SIGNATURE_DATA_URL_PREFIX + Base64.getEncoder().encodeToString(Files.readAllBytes(filePath));
+        } catch (IOException exception) {
+            throw new RuntimeException("Erreur lors de la lecture de la signature du médecin.", exception);
+        }
+    }
+
+    public byte[] lireSignatureImage(String storedValue) {
+        if (storedValue == null || storedValue.isBlank()) {
+            return null;
+        }
+        if (storedValue.startsWith(SIGNATURE_DATA_URL_PREFIX)) {
+            try {
+                byte[] imageBytes = Base64.getDecoder().decode(
+                        storedValue.substring(SIGNATURE_DATA_URL_PREFIX.length()));
+                if (imageBytes.length == 0 || imageBytes.length > MAX_SIGNATURE_SIZE_BYTES || !isPng(imageBytes)) {
+                    throw new BadRequestException("La signature PNG enregistrée est invalide.");
+                }
+                return imageBytes;
+            } catch (IllegalArgumentException exception) {
+                throw new BadRequestException("La signature PNG enregistrée est invalide.");
+            }
+        }
+        if (!isStoredSignatureFilename(storedValue)) {
+            return null;
+        }
+
+        Path filePath = resoudreCheminSecurise(signaturesMedecinsRootLocation, storedValue);
+        if (!Files.exists(filePath) || !Files.isRegularFile(filePath)) {
+            throw new RessourceNotFoundException("Fichier de signature introuvable.");
+        }
+        try {
+            return Files.readAllBytes(filePath);
+        } catch (IOException exception) {
+            throw new RuntimeException("Erreur lors de la lecture de la signature du médecin.", exception);
+        }
+    }
+
+    public void supprimerSignatureNumerique(String storedValue) {
+        if (storedValue == null || !isStoredSignatureFilename(storedValue)) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(resoudreCheminSecurise(signaturesMedecinsRootLocation, storedValue));
+        } catch (IOException exception) {
+            throw new RuntimeException("Erreur lors de la suppression de la signature du médecin.", exception);
+        }
+    }
+
+    private boolean isPng(byte[] imageBytes) {
+        if (imageBytes.length < PNG_SIGNATURE.length) {
+            return false;
+        }
+        for (int index = 0; index < PNG_SIGNATURE.length; index++) {
+            if (imageBytes[index] != PNG_SIGNATURE[index]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isStoredSignatureFilename(String value) {
+        return value.matches("signature_medecin_\\d+_[0-9a-fA-F-]{36}\\.png");
     }
 
     /**

@@ -15,7 +15,7 @@ public class Medecin extends Utilisateur {
     @Column(unique = true)
     private String codeMedecin;
 
-    @Column(name = "signature_numerique")
+    @Column(name = "signature_numerique", length = 255)
     private String signatureNumerique;
 
     @ManyToMany
