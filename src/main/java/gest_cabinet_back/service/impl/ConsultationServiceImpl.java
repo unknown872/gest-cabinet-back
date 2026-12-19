@@ -251,6 +251,22 @@ public class ConsultationServiceImpl implements ConsultationService {
     }
 
     // ----------------------------------------------------------------
+    // Actions SECRETAIRE
+    // ----------------------------------------------------------------
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ConsultationMedecinResponseDTO> listerConsultationsSecretaire(StatutConsultation statut) {
+        List<Consultation> consultations = (statut != null)
+                ? consultationRepository.findByStatutOrderByDateHeureDesc(statut)
+                : consultationRepository.findAllByOrderByDateHeureDesc();
+
+        return consultations.stream()
+                .map(this::versDtoMedecin)
+                .toList();
+    }
+
+    // ----------------------------------------------------------------
     // Actions PATIENT
     // ----------------------------------------------------------------
 
