@@ -27,7 +27,7 @@ public class SpecialiteController {
         return specialiteService.findAll();
     }
 
-    @PreAuthorize("hasRole('ADMINISTRATEUR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATEUR','MEDECIN','SECRETAIRE','PATIENT')")
     @GetMapping("/options")
     public List<SpecialiteOptionResponseDTO> listerOptions() {
         return specialiteService.findAll().stream()

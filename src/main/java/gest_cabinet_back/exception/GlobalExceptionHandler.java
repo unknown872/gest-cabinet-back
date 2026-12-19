@@ -26,14 +26,21 @@ import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler implements ResponseBodyAdvice<Object> {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
     private static final String INTERNAL_ERROR_MESSAGE = "Une erreur interne est survenue.";
+    private static final Pattern POSTGRES_UNIQUE_KEY_DETAIL = Pattern.compile(
+            "(?i)Key\\s*\\(\\s*([a-z0-9_]+)\\s*\\)\\s*=\\s*\\([^)]*\\)\\s*already exists");
+    private static final Pattern UNIQUE_CONSTRAINT_NAME = Pattern.compile(
+            "(?i)constraint\\s+[\"'](?:[^\"']*?)(email|e_mail|telephone|phone|num_secu_social)[^\"']*[\"']");
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiErrorResponse> handleApiException(ApiException exception) {
@@ -95,8 +102,49 @@ public class GlobalExceptionHandler implements ResponseBodyAdvice<Object> {
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ApiErrorResponse> handleDataIntegrityViolation() {
-        return error(HttpStatus.CONFLICT, "L'opération entre en conflit avec des données existantes.");
+    public ResponseEntity<ApiErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception) {
+        Throwable cause = exception.getMostSpecificCause();
+        String sqlState = cause instanceof SQLException sqlException
+                ? sqlException.getSQLState()
+                : "unavailable";
+        log.warn("Database integrity violation (SQLState: {}, cause: {}).",
+                sqlState, cause.getClass().getSimpleName());
+        String message = messageForUniqueField(findUniqueField(exception));
+        return error(HttpStatus.CONFLICT, message);
+    }
+
+    private String findUniqueField(Throwable exception) {
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            String message = current.getMessage();
+            if (message == null) {
+                continue;
+            }
+            Matcher detail = POSTGRES_UNIQUE_KEY_DETAIL.matcher(message);
+            if (detail.find()) {
+                return detail.group(1).toLowerCase();
+            }
+            Matcher constraint = UNIQUE_CONSTRAINT_NAME.matcher(message);
+            if (constraint.find()) {
+                return constraint.group(1).toLowerCase();
+            }
+        }
+        return null;
+    }
+
+    private String messageForUniqueField(String field) {
+        if (field == null) {
+            return "L'opération entre en conflit avec des données existantes.";
+        }
+        return switch (field) {
+            case "email", "e_mail" ->
+                    "Adresse e-mail : cette adresse e-mail est déjà utilisée par un autre utilisateur.";
+            case "telephone", "phone" ->
+                    "Numéro de téléphone : ce numéro est déjà utilisé par un autre utilisateur.";
+            case "num_secu_social" ->
+                    "Numéro de sécurité sociale : ce numéro est déjà associé à un autre patient.";
+            default -> "L'opération entre en conflit avec des données existantes.";
+        };
     }
 
     @ExceptionHandler(Exception.class)

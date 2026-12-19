@@ -1,6 +1,8 @@
 package gest_cabinet_back.controller;
 
 import gest_cabinet_back.dto.UtilisateurRequestDTO;
+import gest_cabinet_back.dto.UtilisateurEditionResponseDTO;
+import gest_cabinet_back.dto.UtilisateurModificationRequestDTO;
 import gest_cabinet_back.dto.UtilisateurResponseDTO;
 import gest_cabinet_back.service.UtilisateurService;
 import org.springframework.http.HttpStatus;
@@ -32,6 +34,12 @@ public class UtilisateurController {
     }
 
     @PreAuthorize("hasRole('ADMINISTRATEUR')")
+    @GetMapping("/{id}/edition")
+    public UtilisateurEditionResponseDTO consulterPourModification(@PathVariable Long id) {
+        return utilisateurService.consulterPourModification(id);
+    }
+
+    @PreAuthorize("hasRole('ADMINISTRATEUR')")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public UtilisateurResponseDTO creer(@Valid @RequestBody UtilisateurRequestDTO dto) {
@@ -42,6 +50,14 @@ public class UtilisateurController {
     @PutMapping("/{id}")
     public UtilisateurResponseDTO modifier(@PathVariable Long id, @RequestBody UtilisateurRequestDTO dto) {
         return utilisateurService.modifier(id, dto);
+    }
+
+    @PreAuthorize("hasRole('ADMINISTRATEUR')")
+    @PutMapping("/{id}/edition")
+    public UtilisateurEditionResponseDTO modifierPourAdministration(
+            @PathVariable Long id,
+            @Valid @RequestBody UtilisateurModificationRequestDTO dto) {
+        return utilisateurService.modifierPourAdministration(id, dto);
     }
 
     @PreAuthorize("hasRole('ADMINISTRATEUR')")

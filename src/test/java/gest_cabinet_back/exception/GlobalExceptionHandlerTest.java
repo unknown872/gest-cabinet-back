@@ -11,11 +11,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.sql.SQLException;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -103,6 +106,24 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void uniqueTelephoneConflictReturnsFieldSpecificMessageWithoutLeakingValue() throws Exception {
+        mockMvc.perform(get("/api/test/duplicate-telephone"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        "Numéro de téléphone : ce numéro est déjà utilisé par un autre utilisateur."))
+                .andExpect(jsonPath("$.message").value(
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("+221770957560"))));
+    }
+
+    @Test
+    void uniqueEmailConflictReturnsFieldSpecificMessage() throws Exception {
+        mockMvc.perform(get("/api/test/duplicate-email"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        "Adresse e-mail : cette adresse e-mail est déjà utilisée par un autre utilisateur."));
+    }
+
+    @Test
     void malformedBodyAndUnsupportedMethodReturn400And405() throws Exception {
         mockMvc.perform(post("/api/test/validation")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -162,6 +183,20 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/api/test/conflict")
         Object conflict() {
             throw new ConflictException("Cette ressource est déjà présente.");
+        }
+
+        @GetMapping("/api/test/duplicate-telephone")
+        Object duplicateTelephone() {
+            throw new DataIntegrityViolationException(
+                    "could not execute statement",
+                    new SQLException("ERROR: Key (telephone)=(+221770957560) already exists."));
+        }
+
+        @GetMapping("/api/test/duplicate-email")
+        Object duplicateEmail() {
+            throw new DataIntegrityViolationException(
+                    "could not execute statement",
+                    new SQLException("ERROR: duplicate key value violates unique constraint \"utilisateur_email_key\""));
         }
     }
 

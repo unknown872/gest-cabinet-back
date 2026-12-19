@@ -1,6 +1,8 @@
 package gest_cabinet_back.service.impl;
 
 import gest_cabinet_back.dto.UtilisateurRequestDTO;
+import gest_cabinet_back.dto.UtilisateurEditionResponseDTO;
+import gest_cabinet_back.dto.UtilisateurModificationRequestDTO;
 import gest_cabinet_back.dto.UtilisateurResponseDTO;
 import gest_cabinet_back.model.Administrateur;
 import gest_cabinet_back.model.Medecin;
@@ -9,7 +11,9 @@ import gest_cabinet_back.model.Secretaire;
 import gest_cabinet_back.model.Specialite;
 import gest_cabinet_back.model.Utilisateur;
 import gest_cabinet_back.repository.SpecialiteRepository;
+import gest_cabinet_back.repository.PatientRepository;
 import gest_cabinet_back.repository.UtilisateurRepository;
+import gest_cabinet_back.service.FichierStorageService;
 import gest_cabinet_back.service.UtilisateurService;
 import gest_cabinet_back.exception.RessourceNotFoundException;
 import gest_cabinet_back.exception.ConflictException;
@@ -25,16 +29,22 @@ import java.util.*;
 public class UtilisateurServiceImpl implements UtilisateurService {
 
     private final UtilisateurRepository utilisateurRepository;
+    private final PatientRepository patientRepository;
     private final SpecialiteRepository specialiteRepository;
     private final PasswordEncoder passwordEncoder;
+    private final FichierStorageService fichierStorageService;
 
     public UtilisateurServiceImpl(
             UtilisateurRepository utilisateurRepository,
+            PatientRepository patientRepository,
             SpecialiteRepository specialiteRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            FichierStorageService fichierStorageService) {
         this.utilisateurRepository = utilisateurRepository;
+        this.patientRepository = patientRepository;
         this.specialiteRepository = specialiteRepository;
         this.passwordEncoder = passwordEncoder;
+        this.fichierStorageService = fichierStorageService;
     }
 
     @Override
@@ -51,6 +61,12 @@ public class UtilisateurServiceImpl implements UtilisateurService {
         return versDto(trouverOuLeverException(id));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public UtilisateurEditionResponseDTO consulterPourModification(Long id) {
+        return versEditionDto(trouverOuLeverException(id));
+    }
+
 
     @Override
     @Transactional
@@ -59,10 +75,15 @@ public class UtilisateurServiceImpl implements UtilisateurService {
             throw new BadRequestException("Le rôle de l'utilisateur est obligatoire.");
         }
 
-        if (utilisateurRepository.existsByEmail(dto.getEmail())) {
+        String email = dto.getEmail().trim();
+        String telephone = dto.getTelephone().trim();
+        if (utilisateurRepository.existsByEmail(email)) {
             throw new ConflictException(
-                    "Un compte existe déjà avec cet email."
-            );
+                    "Adresse e-mail : cette adresse e-mail est déjà utilisée par un autre utilisateur.");
+        }
+        if (utilisateurRepository.existsByTelephone(telephone)) {
+            throw new ConflictException(
+                    "Numéro de téléphone : ce numéro est déjà utilisé par un autre utilisateur.");
         }
 
         Utilisateur utilisateur = switch (dto.getRole()) {
@@ -70,7 +91,6 @@ public class UtilisateurServiceImpl implements UtilisateurService {
 
             case MEDECIN -> {
                 Medecin medecin = new Medecin();
-                medecin.setSignatureNumerique(dto.getSignatureNumerique());
                 if (dto.getSpecialiteIds() != null && !dto.getSpecialiteIds().isEmpty()) {
                     List<Specialite> specialites = specialiteRepository.findAllById(dto.getSpecialiteIds());
                     long requestedCount = dto.getSpecialiteIds().stream().distinct().count();
@@ -94,11 +114,11 @@ public class UtilisateurServiceImpl implements UtilisateurService {
         // Informations communes
         utilisateur.setNom(dto.getNom());
         utilisateur.setPrenom(dto.getPrenom());
-        utilisateur.setEmail(dto.getEmail());
+        utilisateur.setEmail(email);
         utilisateur.setMotDePasse(
                 passwordEncoder.encode(dto.getMotDePasse())
         );
-        utilisateur.setTelephone(dto.getTelephone());
+        utilisateur.setTelephone(telephone);
         utilisateur.setRole(dto.getRole());
         utilisateur.setActif(true);
 
@@ -108,6 +128,20 @@ public class UtilisateurServiceImpl implements UtilisateurService {
 
         // Première sauvegarde pour récupérer l'identifiant
         utilisateur = utilisateurRepository.saveAndFlush(utilisateur);
+        String signatureEnregistree = null;
+        if (utilisateur instanceof Medecin medecin && dto.getSignatureNumerique() != null
+                && !dto.getSignatureNumerique().isBlank()) {
+            String signatureDemandee = dto.getSignatureNumerique().trim();
+            if (signatureDemandee.startsWith("data:image/png;base64,")) {
+                signatureEnregistree = fichierStorageService.stockerSignatureMedecin(
+                        medecin.getId(), signatureDemandee);
+                medecin.setSignatureNumerique(signatureEnregistree);
+            } else if (signatureDemandee.length() <= 255) {
+                medecin.setSignatureNumerique(signatureDemandee);
+            } else {
+                throw new BadRequestException("La signature doit être fournie au format PNG.");
+            }
+        }
 
         // Génération du code général
         utilisateur.setCode(
@@ -132,7 +166,12 @@ public class UtilisateurServiceImpl implements UtilisateurService {
         }
 
         // Sauvegarde des modifications
-        utilisateur = utilisateurRepository.save(utilisateur);
+        try {
+            utilisateur = utilisateurRepository.save(utilisateur);
+        } catch (RuntimeException exception) {
+            fichierStorageService.supprimerSignatureNumerique(signatureEnregistree);
+            throw exception;
+        }
 
         return versDto(utilisateur);
     }
@@ -141,12 +180,62 @@ public class UtilisateurServiceImpl implements UtilisateurService {
     @Override
     public UtilisateurResponseDTO modifier(Long id, UtilisateurRequestDTO dto) {
         Utilisateur utilisateur = trouverOuLeverException(id);
+        String telephone = dto.getTelephone().trim();
+        if (utilisateurRepository.existsByTelephoneAndIdNot(telephone, id)) {
+            throw new ConflictException(
+                    "Numéro de téléphone : ce numéro est déjà utilisé par un autre utilisateur.");
+        }
 
         utilisateur.setNom(dto.getNom());
         utilisateur.setPrenom(dto.getPrenom());
-        utilisateur.setTelephone(dto.getTelephone());
+        utilisateur.setTelephone(telephone);
 
         return versDto(utilisateurRepository.save(utilisateur));
+    }
+
+    @Override
+    @Transactional
+    public UtilisateurEditionResponseDTO modifierPourAdministration(
+            Long id, UtilisateurModificationRequestDTO dto) {
+        Utilisateur utilisateur = trouverOuLeverException(id);
+        String email = dto.getEmail().trim();
+        if (utilisateurRepository.existsByEmailAndIdNot(email, id)) {
+            throw new ConflictException(
+                    "Adresse e-mail : cette adresse e-mail est déjà utilisée par un autre utilisateur.");
+        }
+        String telephone = dto.getTelephone().trim();
+        if (utilisateurRepository.existsByTelephoneAndIdNot(telephone, id)) {
+            throw new ConflictException(
+                    "Numéro de téléphone : ce numéro est déjà utilisé par un autre utilisateur.");
+        }
+
+        utilisateur.setNom(dto.getNom().trim());
+        utilisateur.setPrenom(dto.getPrenom().trim());
+        utilisateur.setEmail(email);
+        utilisateur.setTelephone(telephone);
+        utilisateur.setGenre(dto.getGenre());
+        utilisateur.setAdresse(dto.getAdresse().trim());
+        utilisateur.setDateNaissance(dto.getDateNaissance());
+
+        if (utilisateur instanceof Patient patient) {
+            String numSecuSocial = emptyToNull(dto.getNumSecuSocial());
+            if (numSecuSocial != null
+                    && patientRepository.existsByNumSecuSocialAndIdNot(numSecuSocial, id)) {
+                throw new ConflictException(
+                        "Numéro de sécurité sociale : ce numéro est déjà associé à un autre patient.");
+            }
+            patient.setNumSecuSocial(numSecuSocial);
+        } else if (utilisateur instanceof Medecin medecin) {
+            List<Long> ids = dto.getSpecialiteIds() == null ? List.of() : dto.getSpecialiteIds();
+            List<Specialite> specialites = specialiteRepository.findAllById(ids);
+            long uniqueRequestedIds = ids.stream().distinct().count();
+            if (specialites.size() != uniqueRequestedIds) {
+                throw new RessourceNotFoundException("Une ou plusieurs spécialités sont introuvables.");
+            }
+            medecin.setSpecialites(specialites);
+        }
+
+        return versEditionDto(utilisateurRepository.saveAndFlush(utilisateur));
     }
 
     @Override
@@ -170,9 +259,51 @@ public class UtilisateurServiceImpl implements UtilisateurService {
 
     private UtilisateurResponseDTO versDto(Utilisateur u) {
         return new UtilisateurResponseDTO(
-                u.getId(), u.getCode(), u.getNom(), u.getPrenom(), u.getEmail(),
+                u.getId(), codeSpecifique(u), u.getNom(), u.getPrenom(), u.getEmail(),
                 u.getTelephone(), u.isActif(), u.getRole()
         );
+    }
+
+    private UtilisateurEditionResponseDTO versEditionDto(Utilisateur utilisateur) {
+        String numSecuSocial = utilisateur instanceof Patient patient
+                ? patient.getNumSecuSocial()
+                : null;
+        List<Long> specialiteIds = utilisateur instanceof Medecin medecin
+                ? medecin.getSpecialites().stream().map(Specialite::getId).toList()
+                : List.of();
+        return new UtilisateurEditionResponseDTO(
+                utilisateur.getId(),
+                codeSpecifique(utilisateur),
+                utilisateur.getNom(),
+                utilisateur.getPrenom(),
+                utilisateur.getEmail(),
+                utilisateur.getTelephone(),
+                utilisateur.isActif(),
+                utilisateur.getRole(),
+                utilisateur.getGenre(),
+                utilisateur.getAdresse(),
+                utilisateur.getDateNaissance(),
+                numSecuSocial,
+                specialiteIds
+        );
+    }
+
+    private String emptyToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private String codeSpecifique(Utilisateur utilisateur) {
+        return switch (utilisateur) {
+            case Patient patient -> codeOuDefaut(patient.getCodePatient(), patient);
+            case Secretaire secretaire -> codeOuDefaut(secretaire.getMatricule(), secretaire);
+            case Medecin medecin -> codeOuDefaut(medecin.getCodeMedecin(), medecin);
+            case Administrateur administrateur -> codeOuDefaut(administrateur.getCodeAdministrateur(), administrateur);
+            default -> utilisateur.getCode();
+        };
+    }
+
+    private String codeOuDefaut(String codeSpecifique, Utilisateur utilisateur) {
+        return codeSpecifique != null ? codeSpecifique : utilisateur.getCode();
     }
 
 }
