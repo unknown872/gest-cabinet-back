@@ -22,4 +22,8 @@ public interface ConsultationRepository extends JpaRepository<Consultation, Long
     List<Consultation> findByDossierMedicalPatientIdOrderByDateHeureDesc(Long patientId);
 
     Optional<Consultation> findByIdAndDossierMedicalPatientId(Long id, Long patientId);
+
+    List<Consultation> findAllByOrderByDateHeureDesc();
+
+    List<Consultation> findByStatutOrderByDateHeureDesc(StatutConsultation statut);
 }

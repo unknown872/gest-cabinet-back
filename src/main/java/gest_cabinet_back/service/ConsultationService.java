@@ -29,6 +29,10 @@ public interface ConsultationService {
 
     List<ConsultationMedecinResponseDTO> listerConsultationsParPatient(Long patientId, Long medecinId);
 
+    // --- Actions SECRETAIRE ---
+
+    List<ConsultationMedecinResponseDTO> listerConsultationsSecretaire(StatutConsultation statut);
+
     // --- Actions PATIENT ---
 
     List<ConsultationResponseDTO> listerMesConsultations(Long patientId);

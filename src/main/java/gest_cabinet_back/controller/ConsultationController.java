@@ -117,6 +117,18 @@ public class ConsultationController {
     }
 
     // ================================================================
+    //  Actions SECRETAIRE
+    // ================================================================
+
+    @Operation(summary = "Lister toutes les consultations du cabinet (Secrétaire, filtrable par statut)")
+    @PreAuthorize("hasAnyRole('SECRETAIRE', 'ADMINISTRATEUR')")
+    @GetMapping("/secretaire")
+    public ResponseEntity<List<ConsultationMedecinResponseDTO>> listerConsultationsSecretaire(
+            @RequestParam(required = false) StatutConsultation statut) {
+        return ResponseEntity.ok(consultationService.listerConsultationsSecretaire(statut));
+    }
+
+    // ================================================================
     //  Actions PATIENT
     // ================================================================
 
