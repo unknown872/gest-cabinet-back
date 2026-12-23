@@ -30,4 +30,6 @@ replay_pid*
 
 # Fichiers d'environnement locaux (Neon / secrets)
 .env.local
+.env
 application-local.properties
+application.properties
