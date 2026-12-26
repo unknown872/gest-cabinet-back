@@ -22,7 +22,6 @@ public class UtilisateurRequestDTO {
     @NotBlank(message = "L'adresse email est obligatoire.")
     @Email(message = "L'adresse email n'est pas valide.")
     private String email;
-    @NotBlank(message = "Le mot de passe est obligatoire.")
     private String motDePasse;
     @NotBlank(message = "Le numéro de téléphone est obligatoire.")
     private String telephone;

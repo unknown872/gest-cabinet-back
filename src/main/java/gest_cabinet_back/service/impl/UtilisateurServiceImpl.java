@@ -15,6 +15,7 @@ import gest_cabinet_back.repository.PatientRepository;
 import gest_cabinet_back.repository.UtilisateurRepository;
 import gest_cabinet_back.service.FichierStorageService;
 import gest_cabinet_back.service.UtilisateurService;
+import gest_cabinet_back.service.SecureTokenUtils;
 import gest_cabinet_back.exception.RessourceNotFoundException;
 import gest_cabinet_back.exception.ConflictException;
 import gest_cabinet_back.exception.BadRequestException;
@@ -115,9 +116,11 @@ public class UtilisateurServiceImpl implements UtilisateurService {
         utilisateur.setNom(dto.getNom());
         utilisateur.setPrenom(dto.getPrenom());
         utilisateur.setEmail(email);
-        utilisateur.setMotDePasse(
-                passwordEncoder.encode(dto.getMotDePasse())
-        );
+        String initialPassword = dto.getMotDePasse();
+        if (initialPassword == null || initialPassword.isBlank()) {
+            initialPassword = SecureTokenUtils.generateToken();
+        }
+        utilisateur.setMotDePasse(passwordEncoder.encode(initialPassword));
         utilisateur.setTelephone(telephone);
         utilisateur.setRole(dto.getRole());
         utilisateur.setActif(true);
