@@ -5,6 +5,7 @@ import gest_cabinet_back.dto.UtilisateurEditionResponseDTO;
 import gest_cabinet_back.dto.UtilisateurModificationRequestDTO;
 import gest_cabinet_back.dto.UtilisateurResponseDTO;
 import gest_cabinet_back.service.UtilisateurService;
+import gest_cabinet_back.service.EmailVerificationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +21,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class UtilisateurController {
     private final UtilisateurService utilisateurService;
+    private final EmailVerificationService emailVerificationService;
 
     @PreAuthorize("hasRole('ADMINISTRATEUR')")
     @GetMapping
@@ -43,7 +45,7 @@ public class UtilisateurController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public UtilisateurResponseDTO creer(@Valid @RequestBody UtilisateurRequestDTO dto) {
-        return utilisateurService.creer(dto);
+        return emailVerificationService.register(dto);
     }
 
     @PreAuthorize("hasRole('ADMINISTRATEUR') or #id == authentication.principal.utilisateur.id")
