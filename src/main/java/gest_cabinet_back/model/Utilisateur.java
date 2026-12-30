@@ -39,6 +39,9 @@ public abstract class Utilisateur {
     @Column(nullable = false)
     private String email;
 
+    @Column(name = "google_subject", unique = true)
+    private String googleSubject;
+
     @Column(nullable = false)
     @JsonIgnore
     private String motDePasse;
@@ -54,4 +57,3 @@ public abstract class Utilisateur {
     private Role role;
 
 }
- 
