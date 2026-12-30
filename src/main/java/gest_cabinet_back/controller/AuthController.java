@@ -1,6 +1,7 @@
 package gest_cabinet_back.controller;
 
 import gest_cabinet_back.dto.LoginRequestDTO;
+import gest_cabinet_back.dto.GoogleAuthRequestDTO;
 import gest_cabinet_back.dto.EmailVerificationConfirmDTO;
 import gest_cabinet_back.dto.EmailVerificationRequestDTO;
 import gest_cabinet_back.dto.PasswordResetConfirmDTO;
@@ -9,6 +10,7 @@ import gest_cabinet_back.dto.UtilisateurResponseDTO;
 import gest_cabinet_back.model.Role;
 import gest_cabinet_back.exception.BadRequestException;
 import gest_cabinet_back.service.AuthService;
+import gest_cabinet_back.service.GoogleAuthService;
 import gest_cabinet_back.service.EmailVerificationService;
 import gest_cabinet_back.service.PasswordResetService;
 import jakarta.validation.Valid;
@@ -23,14 +25,17 @@ public class AuthController {
     private final AuthService authService;
     private final EmailVerificationService emailVerificationService;
     private final PasswordResetService passwordResetService;
+    private final GoogleAuthService googleAuthService;
 
     public AuthController(
             AuthService authService,
             EmailVerificationService emailVerificationService,
-            PasswordResetService passwordResetService) {
+            PasswordResetService passwordResetService,
+            GoogleAuthService googleAuthService) {
         this.authService = authService;
         this.emailVerificationService = emailVerificationService;
         this.passwordResetService = passwordResetService;
+        this.googleAuthService = googleAuthService;
     }
 
     //POST /api/auth/login
@@ -48,6 +53,12 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<gest_cabinet_back.dto.LoginResponseDTO> login(@Valid @RequestBody LoginRequestDTO dto) {
         return ResponseEntity.ok(authService.login(dto));
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<gest_cabinet_back.dto.GoogleAuthResultDTO> google(
+            @Valid @RequestBody GoogleAuthRequestDTO dto) {
+        return ResponseEntity.ok(googleAuthService.authenticate(dto));
     }
 
     @PostMapping("/email-verification/resend")
