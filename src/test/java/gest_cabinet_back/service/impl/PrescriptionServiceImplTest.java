@@ -63,7 +63,6 @@ class PrescriptionServiceImplTest {
 
         Specialite specialite = new Specialite();
         specialite.setId(1L);
-        specialite.setCode("CARD");
         specialite.setLibelle("Cardiologie");
         medecin.setSpecialites(List.of(specialite));
 
