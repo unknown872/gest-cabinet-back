@@ -37,11 +37,10 @@ public record MedecinResponseDTO(
         );
     }
 
-    public record SpecialiteResponse(Long id, String code, String libelle, String description) {
+    public record SpecialiteResponse(Long id, String libelle, String description) {
         private static SpecialiteResponse from(Specialite specialite) {
             return new SpecialiteResponse(
                     specialite.getId(),
-                    specialite.getCode(),
                     specialite.getLibelle(),
                     specialite.getDescription()
             );

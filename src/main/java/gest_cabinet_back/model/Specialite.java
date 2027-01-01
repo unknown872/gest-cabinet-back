@@ -16,9 +16,6 @@ public class Specialite {
     private Long id;
 
     @Column(unique = true)
-    private String code;
-
-    @Column(unique = true)
     private String libelle;
 
     @Column(columnDefinition = "TEXT")

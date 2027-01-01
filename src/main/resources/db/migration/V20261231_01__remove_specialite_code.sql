@@ -1,0 +1,1 @@
+ALTER TABLE specialite DROP COLUMN IF EXISTS code;
